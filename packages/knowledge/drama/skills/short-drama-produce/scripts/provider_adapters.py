@@ -1508,6 +1508,25 @@ def _run_minimax_speech(job: Mapping[str, Any]) -> tuple[Path, str | None]:
     )
 
 
+def _run_comfyui_h3(job: Mapping[str, Any]) -> tuple[Path, str | None]:
+    """本地自建 ComfyUI 的 H3 文生视频适配器（离线、无 API 费用）。"""
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    spec = importlib.util.spec_from_file_location(
+        "comfyui_h3_adapter", here / "comfyui_h3_adapter.py"
+    )
+    if spec is None or spec.loader is None:
+        raise AdapterFailure("无法加载 comfyui_h3_adapter.py", code="adapter_missing")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        return module.run(job)
+    except AdapterFailure:
+        raise
+    except Exception as exc:
+        raise AdapterFailure(f"ComfyUI H3 适配器失败: {exc}", code="adapter_error") from exc
+
+
 def _run_minimax_video(job: Mapping[str, Any]) -> tuple[Path, str]:
     token = _credential("MINIMAX_API_KEY")
     base = _base_url("MINIMAX_VIDEO_BASE_URL", MINIMAX_VIDEO_BASE_URL)
@@ -1698,7 +1717,7 @@ def main() -> int:
         nargs="?",
         choices=(
             "seedance", "gpt-image-2", "minimax-music", "minimax-h3",
-            "minimax-speech",
+            "minimax-speech", "comfyui-h3",
         ),
     )
     parser.add_argument("--selftest", action="store_true")
@@ -1718,6 +1737,7 @@ def main() -> int:
             "minimax-music": _run_minimax,
             "minimax-h3": _run_minimax_video,
             "minimax-speech": _run_minimax_speech,
+            "comfyui-h3": _run_comfyui_h3,
         }
         path, provider_job_id = runners[args.provider](job)
         response: dict[str, Any] = {
